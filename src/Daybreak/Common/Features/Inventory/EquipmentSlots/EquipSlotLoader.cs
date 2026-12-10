@@ -212,7 +212,16 @@ public sealed class EquipSlotLoader : ModSystem
             var yOff = buffsDrawn % buffsPerColumn;
             var buffDrawPos = new Point(xPos + xOff * -buff_size, yPos + yOff * buff_size);
             hoveredBuff = Main.DrawBuffIcon(hoveredBuff, i, buffDrawPos.X, buffDrawPos.Y);
-            UILinkPointNavigator.SetPosition(9000 + buffsDrawn, new Vector2(buffDrawPos.X + 30, buffDrawPos.Y + 30));
+
+            // Vanilla only registers 51 buff link points (IDs 9000..9050) in
+            // UILinksInitializer, but the buff amount is not limited to 51: mods may raise it
+            // (e.g. ImproveGame).  Skip the lookup instead of letting SetPosition throw a
+            // KeyNotFoundException once more than 51 buffs are drawn.
+            if (UILinkPointNavigator.Points.ContainsKey(9000 + buffsDrawn))
+            {
+                UILinkPointNavigator.SetPosition(9000 + buffsDrawn, new Vector2(buffDrawPos.X + 30, buffDrawPos.Y + 30));
+            }
+
             buffsDrawn++;
 
             if (Main.buffAlpha[i] < 0.65f)
