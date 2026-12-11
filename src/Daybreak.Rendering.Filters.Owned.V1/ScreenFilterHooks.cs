@@ -1,4 +1,6 @@
-﻿using Daybreak.MonoMod.V1;
+﻿using Daybreak.Hooks;
+using Daybreak.Hooks.V1;
+using Daybreak.MonoMod.V1;
 using Daybreak.Rendering.V1;
 using JetBrains.Annotations;
 using Microsoft.Xna.Framework;
@@ -7,8 +9,6 @@ using MonoMod.Cil;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using Daybreak.Hooks;
-using Daybreak.Hooks.V1;
 using Terraria;
 using Terraria.Graphics.Effects;
 using Terraria.ModLoader;
@@ -186,7 +186,8 @@ file static class ScreenFilterRenderer
         }
 
         if (prior != null
-         && prior == nextPriority)
+         && prior == nextPriority 
+         && remainingFilter is null)
         {
             return;
         }
