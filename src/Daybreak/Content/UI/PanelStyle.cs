@@ -166,25 +166,25 @@ internal sealed class PanelStyle : ModPanelStyleExt
     private static readonly Color color_1 = new(255, 147, 0);
     private static readonly Color color_2 = new(255, 182, 55);
 
+    [Autoload(Side = ModSide.Client)]
     private sealed class Data : IStatic<Data>
     {
+        public static bool LoadOnMainThread => true;
+
         public required WrapperShaderData<Assets.Shaders.UI.ModPanelShaderNew.Parameters> PanelShader { get; init; }
 
         public required WrapperShaderData<Assets.Shaders.UI.PowerfulSunIcon.Parameters> WhenDayBreaksShader { get; init; }
 
         public static Data LoadData(Mod mod)
         {
-            return Main.RunOnMainThread(
-                () => new Data
-                {
-                    PanelShader = Assets.Shaders.UI.ModPanelShaderNew.CreatePanelShader(),
-                    WhenDayBreaksShader = Assets.Shaders.UI.PowerfulSunIcon.CreatePanelShader(),
-                }
-            ).GetAwaiter().GetResult();
+            return new Data
+            {
+                PanelShader = Assets.Shaders.UI.ModPanelShaderNew.CreatePanelShader(),
+                WhenDayBreaksShader = Assets.Shaders.UI.PowerfulSunIcon.CreatePanelShader(),
+            };
         }
 
-        public static void UnloadData(Data data)
-        { }
+        public static void UnloadData(Data data) { }
     }
 
     private static WrapperShaderData<Assets.Shaders.UI.ModPanelShaderNew.Parameters> PanelShader => Data.Instance.PanelShader;
