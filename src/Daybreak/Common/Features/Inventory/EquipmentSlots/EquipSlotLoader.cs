@@ -201,6 +201,7 @@ public sealed class EquipSlotLoader : ModSystem
         const int buff_size = 46;
 
         var hoveredBuff = -1;
+        var hasLinkPoints = true;
         for (var i = 0; i < Player.maxBuffs; i++)
         {
             if (Main.LocalPlayer.buffType[i] == 0)
@@ -212,7 +213,16 @@ public sealed class EquipSlotLoader : ModSystem
             var yOff = buffsDrawn % buffsPerColumn;
             var buffDrawPos = new Point(xPos + xOff * -buff_size, yPos + yOff * buff_size);
             hoveredBuff = Main.DrawBuffIcon(hoveredBuff, i, buffDrawPos.X, buffDrawPos.Y);
-            UILinkPointNavigator.SetPosition(9000 + buffsDrawn, new Vector2(buffDrawPos.X + 30, buffDrawPos.Y + 30));
+
+            if (hasLinkPoints && UILinkPointNavigator.Points.ContainsKey(9000 + buffsDrawn))
+            {
+                UILinkPointNavigator.SetPosition(9000 + buffsDrawn, new Vector2(buffDrawPos.X + 30, buffDrawPos.Y + 30));
+            }
+            else
+            {
+                hasLinkPoints = false;
+            }
+
             buffsDrawn++;
 
             if (Main.buffAlpha[i] < 0.65f)
