@@ -18,6 +18,7 @@
         <ProjectReference Include="..\Daybreak.CodeAnalysis\Daybreak.CodeAnalysis.csproj" PrivateAssets="All" ReferenceOutputAssembly="false" OutputItemType="Analyzer"/>
         <ProjectReference Include="..\Daybreak.ChatTags.Owned.V1\Daybreak.ChatTags.Owned.V1.csproj"/>
         <ProjectReference Include="..\Daybreak.ChatTags.V1\Daybreak.ChatTags.V1.csproj"/>
+        <ProjectReference Include="..\Daybreak.Config.Owned.V1\Daybreak.Config.Owned.V1.csproj"/>
         <ProjectReference Include="..\Daybreak.Contracts.V1\Daybreak.Contracts.V1.csproj"/>
         <ProjectReference Include="..\Daybreak.EarlyLoader.V1\Daybreak.EarlyLoader.V1.csproj"/>
         <ProjectReference Include="..\Daybreak.Hooks.V1\Daybreak.Hooks.V1.csproj"/>
