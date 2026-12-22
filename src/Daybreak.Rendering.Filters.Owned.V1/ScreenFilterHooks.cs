@@ -53,7 +53,8 @@ file delegate bool ScreenFilterDefinition(
 ///     Return <see langword="true"/> to swap the targets, should be done if <b>screenSwap</b> has been drawn to before returning.
 /// </summary>
 /// <param name="priority">
-///     Where this filter will be drawn during vanilla filter application, will be run before the first vanilla filter of the priority.
+///     Runs only once per capture, before the first visible vanilla filter of
+///     this priority or higher and after any below this priority.
 /// </param>
 [MeansImplicitUse]
 [AttributeUsage(AttributeTargets.Method, Inherited = false)]
@@ -88,13 +89,12 @@ file static class ScreenFilterRenderer
     {
         var c = new ILCursor(il);
 
-        var priorPriorityReference = c.AddVariable<EffectPriority?>();
+        var nextPriority = c.AddVariable<EffectPriority>();
 
         var tIndex = VariableIndex.Invalid;
         var t2Index = VariableIndex.Invalid;
 
         var filterIndex = VariableIndex.Invalid;
-        var value2Index = VariableIndex.Invalid;
 
         var sceneSizeIndex = ParameterIndex.Invalid;
         var sceneOffsetIndex = ParameterIndex.Invalid;
@@ -112,41 +112,30 @@ file static class ScreenFilterRenderer
             i => i.MatchStloc(out filterIndex)
         );
 
-        c.GotoNext(
-            MoveType.After,
-            i => i.MatchLdloc(out int _),
-            i => i.MatchCallvirt<LinkedListNode<Filter>>($"get_{nameof(LinkedListNode<>.Value)}"),
-            i => i.MatchStloc(out value2Index)
-        );
+        c.EmitLdcI4((int)EffectPriority.VeryLow);
+        c.EmitStloc(nextPriority);
 
-        c.Clone().GotoNext(
+        c.GotoNext(
             MoveType.After,
             i => i.MatchLdarg(out sceneSizeIndex),
             i => i.MatchLdarg(out sceneOffsetIndex),
             i => i.MatchCallvirt<Filter>(nameof(Filter.Apply))
         );
 
+        // Jump to after when the next filter is queued.
+        c.GotoNext(MoveType.After, i => i.MatchStloc(filterIndex));
+
         c.EmitLdloca((int)tIndex);
         c.EmitLdloca((int)t2Index);
-
-        c.EmitLdloca(priorPriorityReference);
-
-        c.EmitLdloc((int)value2Index);
-        c.EmitCallvirt(
-            typeof(GameEffect).GetProperty(
-                nameof(GameEffect.Priority),
-                BindingFlags.Instance | BindingFlags.Public
-            )!.GetMethod!
+        c.EmitLdloca(nextPriority);
+        c.EmitLdloc((int)filterIndex);
+        c.EmitStaticDelegateUnsafe(static (ref RenderTarget2D target, ref RenderTarget2D target2, ref EffectPriority next, Filter filter) =>
+            {
+                ApplyFiltersToPriority(ref target, ref target2, ref next, filter.Priority);
+            }
         );
 
-        c.EmitLdarg((int)sceneSizeIndex);
-        c.EmitLdarg((int)sceneOffsetIndex);
-
-        c.EmitLdnull();
-
-        c.EmitDelegate(ApplyFiltersToPriority);
-
-        // Run all remaining shaders if the VeryHigh priority was not reached
+        // Apply vanilla filters before final Daybreak filters.
         c.GotoNext(
             MoveType.Before,
             i => i.MatchCall(typeof(SystemLoader), nameof(SystemLoader.RequiresScreenTarget))
@@ -157,77 +146,77 @@ file static class ScreenFilterRenderer
         c.EmitLdloca((int)tIndex);
         c.EmitLdloca((int)t2Index);
 
-        c.EmitLdloca(priorPriorityReference);
-        c.EmitLdcI4((int)EffectPriority.VeryHigh);
-
+        c.EmitLdloca(nextPriority);
+        c.EmitLdloca((int)filterIndex);
         c.EmitLdarg((int)sceneSizeIndex);
         c.EmitLdarg((int)sceneOffsetIndex);
-
-        c.EmitLdloc((int)filterIndex);
-
-        c.EmitDelegate(ApplyFiltersToPriority);
-
-        c.EmitLdnull();
-        c.EmitStloc((int)filterIndex);
+        c.EmitDelegate(ApplyRemainingFilters);
     }
 
     private static void ApplyFiltersToPriority(
         ref RenderTarget2D target,
         ref RenderTarget2D target2,
-        ref EffectPriority? prior,
-        EffectPriority nextPriority,
-        Vector2 sceneSize,
-        Vector2 sceneOffset,
-        Filter? remainingFilter = null)
+        ref EffectPriority next,
+        EffectPriority through
+    )
     {
-        if (ModLoader.isLoading)
-        {
-            return;
-        }
-
-        if (prior != null
-         && prior == nextPriority 
-         && remainingFilter is null)
+        if (ModLoader.isLoading || next > through)
         {
             return;
         }
 
         var color = Main.ColorOfTheSkies;
-
-        prior ??= EffectPriority.VeryLow;
-
         var sb = Main.spriteBatch;
-
         var device = Graphics.Device;
 
-        for (var p = prior.Value; p <= nextPriority; p++)
+        for (; next <= through; next++)
         {
-            if (FILTERS_BY_PRIORITY.TryGetValue(p, out var filters))
+            if (!FILTERS_BY_PRIORITY.TryGetValue(next, out var filters))
             {
-                foreach (var filter in filters)
-                {
-                    if (filter(sb, device, target, target2, color))
-                    {
-                        Utils.Swap(ref target2, ref target);
-                    }
-                }
+                continue;
             }
 
-            if (remainingFilter is not null && p == remainingFilter.Priority)
+            foreach (var filter in filters)
             {
-                device.SetRenderTarget(target2);
-                device.Clear(Color.Transparent);
-
-                sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend);
+                if (filter(sb, device, target, target2, color))
                 {
-                    remainingFilter.Apply(target.Size(), sceneSize, sceneOffset);
-                    sb.Draw(target, Vector2.Zero, device.Viewport.Bounds, Main.ColorOfTheSkies);
+                    Utils.Swap(ref target2, ref target);
                 }
-                sb.End();
-
-                Utils.Swap(ref target2, ref target);
             }
         }
-        prior = nextPriority;
+    }
+
+    private static void ApplyRemainingFilters(
+        ref RenderTarget2D target,
+        ref RenderTarget2D target2,
+        ref EffectPriority next,
+        ref Filter? pending,
+        Vector2 sceneSize,
+        Vector2 sceneOffset)
+    {
+        if (ModLoader.isLoading || next > EffectPriority.VeryHigh)
+        {
+            return;
+        }
+
+        if (pending is not null)
+        {
+            var device = Graphics.Device;
+            device.SetRenderTarget(target2);
+            device.Clear(Color.Transparent);
+
+            var sb = Main.spriteBatch;
+            sb.Begin(SpriteSortMode.Immediate, BlendState.AlphaBlend);
+            {
+                pending.Apply(target.Size(), sceneSize, sceneOffset);
+                sb.Draw(target, Vector2.Zero, device.Viewport.Bounds, Main.ColorOfTheSkies);
+            }
+            sb.End();
+
+            Utils.Swap(ref target2, ref target);
+            pending = null;
+        }
+
+        ApplyFiltersToPriority(ref target, ref target2, ref next, EffectPriority.VeryHigh);
     }
 }
